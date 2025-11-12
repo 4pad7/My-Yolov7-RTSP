@@ -1,0 +1,31 @@
+apply plugin: 'com.android.application'
+
+android {
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.tencent.ncnnyolov7"
+//        archivesBaseName = "$applicationId"
+
+        minSdkVersion 26
+    }
+
+    externalNativeBuild {
+        cmake {
+            version "3.10.2"
+            path file('C:\\Users\\user\\Desktop\\yolov7_rtsp_1\\app\\src\\main\\jni\\CMakeLists.txt')
+        }
+    }
+
+    dependencies {
+        implementation 'com.android.support:support-v4:24.0.0'
+//        implementation 'com.github.NodeMedia:NodeMediaClient-Android:3.2.9'
+//        implementation 'org.videolan.android:libvlc-all:3.5.1'
+//        implementation 'androidx.media3:media3-exoplayer-rtsp:1.6.1'
+    }
+    ndkVersion '21.4.7075529'
+    namespace 'com.tencent.ncnnyolov7'
+}
+//dependencies {
+//    implementation 'com.github.NodeMedia:NodeMediaClient-Android:3.2.9'
+//}

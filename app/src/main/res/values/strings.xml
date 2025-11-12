@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YOLO_RTSP</string>
+    <string-array name="model_array">
+        <item>V1_model</item>
+        <item>V2_model</item>
+        <item>V1_model</item>
+    </string-array>
+    <string-array name="cpugpu_array">
+        <item>CPU</item>
+        <item>GPU</item>
+    </string-array>
+</resources>

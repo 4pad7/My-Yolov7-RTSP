@@ -1,0 +1,29 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+    ext {
+
+        agp_version1 = '8.9.2'
+    }
+    repositories {
+        jcenter()
+        google()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:$agp_version1"
+    }
+
+}
+ext {
+    ndkVersion = '21.4.7075529'
+}
+
+
+allprojects {
+    repositories {
+        maven { url 'https://jitpack.io' }
+        jcenter()
+        google()
+    }
+}
+
