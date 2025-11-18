@@ -291,6 +291,7 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_init_1RTSP(JNIEnv *env, jobject thiz, jst
 
     if (fmt_ctx) {
         avformat_close_input(&fmt_ctx);
+        __android_log_print(ANDROID_LOG_ERROR, "RTSP", "fmt");
     }
 
     // ✅ 重新分配 fmt_ctx
@@ -434,10 +435,13 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_init_1buffer(JNIEnv *env, jobject thiz, j
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "5");
     if (!packet || !frame || !frameRGB) {
         __android_log_print(ANDROID_LOG_ERROR, "ALLOC", "Failed to allocate packet or frames");
-        if (packet) av_packet_free(&packet);
-        if (frame) av_frame_free(&frame);
-        if (frameRGB) av_frame_free(&frameRGB);
-        return JNI_FALSE;
+//        if (packet) av_packet_free(&packet);
+//        if (frame) av_frame_free(&frame);
+//        if (frameRGB) av_frame_free(&frameRGB);
+        packet = av_packet_alloc();
+        frame = av_frame_alloc();
+        frameRGB = av_frame_alloc();
+//        return JNI_FALSE;
     }
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "6");
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "%dx%d", codec_width, codec_height);
@@ -814,9 +818,8 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_release_1all(JNIEnv *env, jobject thiz) {
 
 // 關閉 AVFormatContext（RTSP連線）
     if (fmt_ctx) {
+
         avformat_close_input(&fmt_ctx);
-        avformat_free_context(fmt_ctx);
-        fmt_ctx = nullptr;
     }
 
 // 清除 AVDictionary
@@ -828,6 +831,7 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_release_1all(JNIEnv *env, jobject thiz) {
         av_dict_free(&codec_opts);
         codec_opts = nullptr;
     }
+
 
 // 清除 OpenCV Mat（若使用 new/malloc 則也需釋放）
     final_rgba.release();
