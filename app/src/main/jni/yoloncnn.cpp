@@ -98,6 +98,7 @@ static int draw_fps(cv::Mat& rgb)
 static Yolo* g_yolo = 0;
 static ncnn::Mutex lock;
 
+
 class MyNdkCamera : public NdkCameraWindow
 {
 public:
@@ -281,6 +282,32 @@ const char* audio_b64_copy;
 int sr_copy;
 ANativeWindow_Buffer windowBuffer;
 cv::Mat final_rgba;
+
+
+//======================================================
+static float vote[6] = {0, 0, 0, 0, 0, 0};
+static float vote_weight[6] = {0.2, 0.2, 0.5, 0.5, 1.5, 2};
+static float position[6][3] = {0, 0, 0,
+                               0, 0, 0,
+                               0, 0, 0,
+                               0, 0, 0,
+                               0, 0, 0,
+                               0, 0, 0};
+static float vote_result[6] = {0};
+static int voting_count=0;
+static bool canget_vote=false;
+static int return_maxindex;
+size_t max_index=0;
+static int return_pos_max_index;
+size_t pos_max_index=0;
+float x;
+float y;
+float w;
+float h;
+float center_x;
+float center_y;
+int img_w;
+int img_h;
 //======================================================
 
 JNIEXPORT jboolean JNICALL
@@ -291,7 +318,6 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_init_1RTSP(JNIEnv *env, jobject thiz, jst
 
     if (fmt_ctx) {
         avformat_close_input(&fmt_ctx);
-        __android_log_print(ANDROID_LOG_ERROR, "RTSP", "fmt");
     }
 
     // ✅ 重新分配 fmt_ctx
@@ -430,17 +456,18 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_init_1buffer(JNIEnv *env, jobject thiz, j
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "5");
 
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "%dx%d",codec_width,codec_height);
-    ANativeWindow_setBuffersGeometry(nativeWindow, codec_width, codec_height,
+    //ANativeWindow_setBuffersGeometry(nativeWindow, codec_width, codec_height,WINDOW_FORMAT_RGBA_8888);
+    ANativeWindow_setBuffersGeometry(nativeWindow, codec_height, codec_width,
                                      WINDOW_FORMAT_RGBA_8888);
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "5");
     if (!packet || !frame || !frameRGB) {
         __android_log_print(ANDROID_LOG_ERROR, "ALLOC", "Failed to allocate packet or frames");
-//        if (packet) av_packet_free(&packet);
-//        if (frame) av_frame_free(&frame);
-//        if (frameRGB) av_frame_free(&frameRGB);
         packet = av_packet_alloc();
         frame = av_frame_alloc();
         frameRGB = av_frame_alloc();
+//        if (packet) av_packet_free(&packet);
+//        if (frame) av_frame_free(&frame);
+//        if (frameRGB) av_frame_free(&frameRGB);
 //        return JNI_FALSE;
     }
 //    __android_log_print(ANDROID_LOG_INFO, "null pointer", "6");
@@ -530,6 +557,14 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_start_1RTSP(JNIEnv *env, jobject thiz, jo
                         cv::Mat RGB_mat(codec_height, codec_width, CV_8UC3, frameRGB->data[0],
                                         frameRGB->linesize[0]);
 
+                        //向左轉90度
+                        cv::Mat rotated_mat;
+                        // 使用 ROTATE_90_CLOCKWISE (順時針)
+                        cv::rotate(RGB_mat, rotated_mat, cv::ROTATE_90_COUNTERCLOCKWISE);
+
+                        // 將轉好的圖 (直向) 覆蓋回 RGB_mat
+                        // 現在 RGB_mat 的寬度變窄，高度變高了
+                        RGB_mat = rotated_mat;
 
                         ncnn::MutexLockGuard g(lock);
 //                        __android_log_print(ANDROID_LOG_INFO, "null pointer", "9");
@@ -540,6 +575,87 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_start_1RTSP(JNIEnv *env, jobject thiz, jo
                             std::vector<Object> objects;
 //                            __android_log_print(ANDROID_LOG_INFO, "null pointer", "9.1");
                             g_yolo->detect(RGB_mat, objects);
+                            voting_count=voting_count+1;
+                            for (size_t i = 0; i < objects.size(); i++)
+                            {
+                                const Object &obj = objects[i];
+
+                                x=obj.rect.x;
+                                y=obj.rect.y;
+                                w = obj.rect.width;
+                                h = obj.rect.height;
+                                center_x = x + w / 2.0f;
+                                center_y = y + h / 2.0f;
+                                img_w=RGB_mat.cols;
+                                img_h=RGB_mat.rows;
+                                if (center_y> (float(img_h)/2))
+                                {
+                                    vote[obj.label]=vote[obj.label]+ 1;
+                                    //position
+                                    if (center_x>0 && center_x<=(float(img_w)/3))
+                                    {
+                                        position[obj.label][0]=position[obj.label][0]+1;
+                                    }
+                                    else if (center_x>(float(img_w)/3) && center_x<=(2*float(img_w)/3))
+                                    {
+                                        position[obj.label][1]=position[obj.label][1]+1;
+                                    }
+                                    else if (center_x>(2*float(img_w)/3) && center_x<=float(img_w))
+                                    {
+                                        position[obj.label][2]=position[obj.label][2]+1;
+                                    }
+
+                                }
+                            }
+                            if (voting_count>=25)
+                            {
+
+
+                                float max = vote_result[0];
+                                max_index=0;
+                                float pos_max=0;
+                                pos_max_index=-1;
+
+                                for(size_t i = 0; i < sizeof(vote) / sizeof(vote[0]); i++)
+                                {
+                                    vote_result[i]=vote[i]*vote_weight[i];
+                                    if (vote_result[i] > max) {
+                                        max=vote_result[i];
+                                        max_index=i;
+                                    }
+                                }
+                                for(size_t j = 0; j < sizeof(position[0]) / sizeof(position[0][0]); j++)
+                                {
+
+                                    if (position[max_index][j] > pos_max) {
+                                        pos_max=position[max_index][j];
+                                        pos_max_index=j;
+                                    }
+                                }
+
+                                __android_log_print(ANDROID_LOG_DEBUG, "max_index", "max_index: %zu",max_index);
+
+                                if (vote_result[max_index]>=12.5)
+                                {
+                                    return_maxindex = static_cast<int>(max_index);
+                                } else
+                                {
+                                    return_maxindex=-1;
+                                }
+
+                                return_pos_max_index=static_cast<int>(pos_max_index);
+
+                                canget_vote=true;
+                                voting_count=0;
+
+                                for (int i = 0; i < sizeof(vote_result) / sizeof(vote_result[0]); i++) {
+                                    __android_log_print(ANDROID_LOG_DEBUG, "max_index", "vote_result:%d %f",i,vote_result[i]);
+                                    vote_result[i] = 0;
+                                    vote[i]=0;
+                                }
+                                memset(position, 0, sizeof(position));
+
+                            }
 //                            __android_log_print(ANDROID_LOG_INFO, "null pointer", "9.11");
                             g_yolo->draw(RGB_mat, objects);
 //                            __android_log_print(ANDROID_LOG_INFO, "null pointer", "9.2");
@@ -563,10 +679,12 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_start_1RTSP(JNIEnv *env, jobject thiz, jo
 //                        __android_log_print(ANDROID_LOG_INFO, "null pointer", "10");
                         if (ANativeWindow_lock(nativeWindow, &windowBuffer, nullptr) == 0) {
                             uint8_t *dst = (uint8_t *) windowBuffer.bits;
-                            int copy_width_bytes = codec_width * 4;  // 每行 RGBA 佔 4 bytes
+                            //int copy_width_bytes = codec_width * 4;  // 每行 RGBA 佔 4 bytes
+                            int copy_width_bytes = final_rgba.cols * 4;
                             int dstStrideBytes = windowBuffer.stride * 4;
 
-                            for (int h = 0; h < codec_height; ++h) {
+                            //for (int h = 0; h < codec_height; ++h) {
+                            for (int h = 0; h < final_rgba.rows; ++h) {
                                 memcpy(dst + h * dstStrideBytes, final_rgba.ptr<uint8_t>(h),
                                        copy_width_bytes);
                             }
@@ -818,8 +936,9 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_release_1all(JNIEnv *env, jobject thiz) {
 
 // 關閉 AVFormatContext（RTSP連線）
     if (fmt_ctx) {
-
         avformat_close_input(&fmt_ctx);
+        avformat_free_context(fmt_ctx);
+        fmt_ctx = nullptr;
     }
 
 // 清除 AVDictionary
@@ -831,7 +950,6 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_release_1all(JNIEnv *env, jobject thiz) {
         av_dict_free(&codec_opts);
         codec_opts = nullptr;
     }
-
 
 // 清除 OpenCV Mat（若使用 new/malloc 則也需釋放）
     final_rgba.release();
@@ -848,8 +966,34 @@ Java_com_tencent_ncnnyolov7_NcnnYolov7_release_1all(JNIEnv *env, jobject thiz) {
     __android_log_print(ANDROID_LOG_INFO, "RELEASE", "release_all completed");
 }
 
+JNIEXPORT jint JNICALL
+Java_com_tencent_ncnnyolov7_NcnnYolov7_getmax_1indecx(JNIEnv *env, jobject thiz) {
+    __android_log_print(ANDROID_LOG_DEBUG, "max_index", "return_maxindex: %d",return_maxindex);
+    return return_maxindex;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_tencent_ncnnyolov7_NcnnYolov7_getmax_1posindex(JNIEnv *env, jobject thiz) {
+    __android_log_print(ANDROID_LOG_DEBUG, "pos_max_index", "return_posmaxindex: %d",return_pos_max_index);
+    return return_pos_max_index;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_tencent_ncnnyolov7_NcnnYolov7_getvotingstate(JNIEnv *env, jobject thiz) {
+    if (canget_vote)
+    {
+        canget_vote= false;
+        return JNI_TRUE;
+    }
+    else
+    {
+        return JNI_FALSE;
+    }
+}
 
 }
+
+
 
 
 

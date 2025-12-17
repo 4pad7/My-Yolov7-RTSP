@@ -42,6 +42,9 @@ public class NcnnYolov7
     public native byte[] getBase64Chunk(int index);
 
     public native void release_all();
+    public native int getmax_indecx();
+    public native int getmax_posindex();
+    public native boolean getvotingstate();
     public native int getsr();
     static {
         System.loadLibrary("ncnnyolov7");
